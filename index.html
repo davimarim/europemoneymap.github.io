@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>French Money Map</title>
+        <title>Europe Money Map</title>
         <!-- Load Bootstrap first -->
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 
@@ -27,7 +27,7 @@
     
 <body>
     <header>
-        French Money Map
+        Europe Money Map
     </header>
 
 
@@ -39,7 +39,7 @@
             <button class="sidebar-btn" id="conclusion-btn">Methodology</button>
 
 
-            <label for="department-select">ATM, Bank, or Post</label>
+            <label for="equipment-select">ATM, Bank, or Post</label>
             <div class="dropdown">
                 <button class="btn btn-secondary dropdown-toggle" type="button" id="equipmentDropdown" data-bs-toggle="dropdown" aria-expanded="false">
                     ATM
@@ -50,7 +50,22 @@
                     <li><a class="dropdown-item" href="#" data-value="travel_distance_BP">Post Office</a></li>
                 </ul>
             </div>
+
+            <label for="country-select">Country</label>
+            <div class="dropdown">
+                <button class="btn btn-secondary dropdown-toggle w-100" type="button" id="countryDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                    No selection
+                </button>
+                <ul class="dropdown-menu w-100" id="country-select"></ul>
+            </div>
             
+            <label for="region-select">Region</label>
+            <div class="dropdown">
+                <button class="btn btn-secondary dropdown-toggle w-100" type="button" id="regionDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                    No selection
+                </button>
+                <ul class="dropdown-menu w-100" id="region-select"></ul>
+            </div>
 
             <label for="department-select">Department</label>
             <div class="dropdown">
@@ -58,14 +73,6 @@
                     No selection
                 </button>
                 <ul class="dropdown-menu w-100" id="department-select"></ul>
-            </div>
-
-            <label for="region-select">Region</label>
-            <div class="dropdown">
-                <button class="btn btn-secondary dropdown-toggle w-100" type="button" id="regionDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                    No selection
-                </button>
-                <ul class="dropdown-menu w-100" id="region-select"></ul>
             </div>
 
             <label for="libdens-select">Municipality Type</label>
