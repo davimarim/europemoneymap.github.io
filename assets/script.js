@@ -371,164 +371,159 @@ document.addEventListener("DOMContentLoaded", async function () {
 
 
 
-    // Variáveis globais de cache
-    let EuropeDataCache = null;
-    let totalPopulationEuropeCache = null;
+// Variáveis globais de cache (agora por equipamento)
+let EuropeDataCache = {};   // Ex: { travel_distance_ATM: {...}, travel_distance_Bank: {...} }
+let totalPopulationEuropeCache = null;
 
-    function loadFigure1(db, country, department, region, libdens, selectedEquipment, containerId) {
-        const startTime = performance.now();
+function loadFigure1(db, country, department, region, libdens, selectedEquipment, containerId) {
+    const startTime = performance.now();
 
-        // ------------------------------------
-        // 1. Calcular EuropeData e totalPopulationEurope só uma vez
-        // ------------------------------------
-        if (!EuropeDataCache || !totalPopulationEuropeCache) {
-            console.log("Calculando EuropeData (primeira vez)...");
-            
-            // População total França (km²)
-            totalPopulationEuropeCache = db.exec("SELECT SUM(total_population) FROM EUROPE_DISTANCE;")[0].values[0][0];
+    // 1. População total (igual para todos os equipamentos, calcula só 1x)
+    if (!totalPopulationEuropeCache) {
+        totalPopulationEuropeCache = db.exec("SELECT SUM(total_population) FROM EUROPE_DISTANCE;")[0].values[0][0];
+    }
 
-            // Bins de 500 m
-            const bins = [];
-            for (let i = 0; i < 10000; i += 500) {
-                bins.push(`${i}-${i + 500}`);
-            }
+    console.log(`Total population Europe: ${totalPopulationEuropeCache}`);
 
-            const EuropeQuery = `
-                SELECT 
-                    SUM(d.total_population) AS population, 
-                    CASE 
-                        ${bins.map((range, i) => 
-                            `WHEN d.${selectedEquipment} BETWEEN ${i * 500} AND ${(i + 1) * 500} THEN '${range}'`
-                        ).join("\n")}
-                        ELSE '10000m+'
-                    END AS distance_category
-                FROM EUROPE_DISTANCE d
-                GROUP BY distance_category
-                ORDER BY distance_category;
-            `;
-            
-            EuropeDataCache = db.exec(EuropeQuery)[0].values.reduce((acc, row) => {
-                acc[row[1]] = (row[0] / totalPopulationEuropeCache) * 100;
-                return acc;
-            }, {});
-        }
+    // 2. Dados Europeus (cache por equipamento)
+    if (!EuropeDataCache[selectedEquipment]) {
+        console.log(`Calculando EuropeData para ${selectedEquipment} (primeira vez)...`);
 
-        // ------------------------------------
-        // 2. Montar filtros dinâmicos
-        // ------------------------------------
-        let filters = [];
-        if (department) filters.push(`c.DEP_NOM = '${department}'`);
-        if (region) filters.push(`c.REG_NOM = '${region}'`);
-        if (libdens) filters.push(`c.LIBDENS = '${libdens}'`);
-        if (country) filters.push(`c.COUNTRY = '${country}'`);
-        let whereClause = filters.length > 0 ? `WHERE ${filters.join(" AND ")}` : "";
-
-        // ------------------------------------
-        // 3. População total da seleção (tabela reduzida, mais rápido)
-        // ------------------------------------
-        const totalSelectionQuery = `
-            SELECT SUM(d.total_population) 
-            FROM EUROPE_DISTANCE_REDUCED d
-            JOIN EUROPE_CITIES c ON d.INSEE_COM = c.INSEE_COM
-            ${whereClause}
-        `;
-        const totalPopulationSelection = db.exec(totalSelectionQuery)[0].values[0][0] || 1;
-
-        // ------------------------------------
-        // 4. Dados da seleção (km² para manter precisão)
-        // ------------------------------------
-        const selectionQuery = `
-            SELECT 
-                SUM(d.total_population) AS population, 
-                CASE 
-                    WHEN d.${selectedEquipment} BETWEEN 0 AND 500 THEN '0-500'
-                    WHEN d.${selectedEquipment} BETWEEN 500 AND 1000 THEN '500-1000'
-                    WHEN d.${selectedEquipment} BETWEEN 1000 AND 1500 THEN '1000-1500'
-                    WHEN d.${selectedEquipment} BETWEEN 1500 AND 2000 THEN '1500-2000'
-                    WHEN d.${selectedEquipment} BETWEEN 2000 AND 2500 THEN '2000-2500'
-                    WHEN d.${selectedEquipment} BETWEEN 2500 AND 3000 THEN '2500-3000'
-                    WHEN d.${selectedEquipment} BETWEEN 3000 AND 3500 THEN '3000-3500'
-                    WHEN d.${selectedEquipment} BETWEEN 3500 AND 4000 THEN '3500-4000'
-                    WHEN d.${selectedEquipment} BETWEEN 4000 AND 4500 THEN '4000-4500'
-                    WHEN d.${selectedEquipment} BETWEEN 4500 AND 5000 THEN '4500-5000'
-                    WHEN d.${selectedEquipment} BETWEEN 5000 AND 5500 THEN '5000-5500'
-                    WHEN d.${selectedEquipment} BETWEEN 5500 AND 6000 THEN '5500-6000'
-                    WHEN d.${selectedEquipment} BETWEEN 6000 AND 6500 THEN '6000-6500'
-                    WHEN d.${selectedEquipment} BETWEEN 6500 AND 7000 THEN '6500-7000'
-                    WHEN d.${selectedEquipment} BETWEEN 7000 AND 7500 THEN '7000-7500'
-                    WHEN d.${selectedEquipment} BETWEEN 7500 AND 8000 THEN '7500-8000'
-                    WHEN d.${selectedEquipment} BETWEEN 8000 AND 8500 THEN '8000-8500'
-                    WHEN d.${selectedEquipment} BETWEEN 8500 AND 9000 THEN '8500-9000'
-                    WHEN d.${selectedEquipment} BETWEEN 9000 AND 9500 THEN '9000-9500'
-                    WHEN d.${selectedEquipment} BETWEEN 9500 AND 10000 THEN '9500-10000'
-                    ELSE '10000m+'
-                END AS distance_category
-            FROM EUROPE_DISTANCE d
-            JOIN EUROPE_CITIES c ON d.INSEE_COM = c.INSEE_COM
-            ${whereClause}
-            GROUP BY distance_category
-            ORDER BY distance_category;
-        `;
-        const selectionData = db.exec(selectionQuery)[0].values.reduce((acc, row) => {
-            acc[row[1]] = (row[0] / totalPopulationSelection) * 100;
-            return acc;
-        }, {});
-
-        // ------------------------------------
-        // 5. Montagem final para o gráfico
-        // ------------------------------------
         const bins = [];
         for (let i = 0; i < 10000; i += 500) {
             bins.push(`${i}-${i + 500}`);
         }
-        const categories = bins.concat(["10000m+"]);
 
-        const customXTicks = {
-            "1500-2000": "1500-2000",
-            "3500-4000": "3500-4000",
-            "5500-6000": "5500-6000",
-            "7500-8000": "7500-8000",
-            "9500-10000": "9500-10000"
-        };
+        const EuropeQuery = `
+            SELECT 
+                SUM(d.total_population) AS population, 
+                CASE 
+                    ${bins.map((range, i) => 
+                        `WHEN d.${selectedEquipment} BETWEEN ${i * 500} AND ${(i + 1) * 500} THEN '${range}'`
+                    ).join("\n")}
+                    ELSE '10000m+'
+                END AS distance_category
+            FROM EUROPE_DISTANCE d
+            GROUP BY distance_category
+            ORDER BY distance_category;
+        `;
 
-        const EuropePercentages = categories.map(cat => (EuropeDataCache[cat] || 0));
-        const selectionPercentages = categories.map(cat => (selectionData[cat] || 0));
-
-        const traceEurope = {
-            x: categories.map(cat => customXTicks[cat] ?? cat),
-            y: EuropePercentages,
-            name: "Europe",
-            type: "bar",
-            marker: { color: "#252525" },
-            hovertemplate: "%{y:.1f}%"
-        };
-
-        const traceSelection = {
-            x: categories.map(cat => customXTicks[cat] ?? cat),
-            y: selectionPercentages,
-            name: "Selection",
-            type: "bar",
-            marker: { color: "#cccccc" },
-            hovertemplate: "%{y:.1f}%"
-        };
-
-        const layout = {
-            margin: { l: 40, r: 20, t: 20, b: 40 },
-            xaxis: { title: "Travel Distance (m)", tickvals: Object.values(customXTicks), ticktext: Object.values(customXTicks) },
-            yaxis: { title: "Share of population", dtick: 10 },
-            barmode: "group",
-            width: 600,
-            height: 400,
-            hovermode: "x unified",
-            showlegend: true,
-            legend: { x: 1, y: 1, xanchor: "right", yanchor: "top" }
-        };
-
-        Plotly.newPlot(containerId, [traceEurope, traceSelection], layout, { displayModeBar: false });
-
-        const endTime = performance.now();
-        console.log(`Figura 1 levou ${(endTime - startTime).toFixed(2)} ms`);
+        EuropeDataCache[selectedEquipment] = db.exec(EuropeQuery)[0].values.reduce((acc, row) => {
+            acc[row[1]] = (row[0] / totalPopulationEuropeCache) * 100;
+            return acc;
+        }, {});
     }
+
+    // 3. Montar filtros dinâmicos
+    let filters = [];
+    if (department) filters.push(`c.DEP_NOM = '${department}'`);
+    if (region) filters.push(`c.REG_NOM = '${region}'`);
+    if (libdens) filters.push(`c.LIBDENS = '${libdens}'`);
+    if (country) filters.push(`c.COUNTRY = '${country}'`);
+    let whereClause = filters.length > 0 ? `WHERE ${filters.join(" AND ")}` : "";
+
+    // 4. População total da seleção (tabela reduzida, mais rápido)
+    const totalSelectionQuery = `
+        SELECT SUM(d.total_population) 
+        FROM EUROPE_DISTANCE d
+        JOIN EUROPE_CITIES c ON d.INSEE_COM = c.INSEE_COM
+        ${whereClause}
+    `;
+    const totalPopulationSelection = db.exec(totalSelectionQuery)[0].values[0][0] || 1;
+
+    console.log(`Total population selection: ${totalPopulationSelection}`);
+
+    // 5. Dados da seleção (km² para manter precisão)
+    const selectionQuery = `
+        SELECT 
+            SUM(d.total_population) AS population, 
+            CASE 
+                WHEN d.${selectedEquipment} BETWEEN 0 AND 500 THEN '0-500'
+                WHEN d.${selectedEquipment} BETWEEN 500 AND 1000 THEN '500-1000'
+                WHEN d.${selectedEquipment} BETWEEN 1000 AND 1500 THEN '1000-1500'
+                WHEN d.${selectedEquipment} BETWEEN 1500 AND 2000 THEN '1500-2000'
+                WHEN d.${selectedEquipment} BETWEEN 2000 AND 2500 THEN '2000-2500'
+                WHEN d.${selectedEquipment} BETWEEN 2500 AND 3000 THEN '2500-3000'
+                WHEN d.${selectedEquipment} BETWEEN 3000 AND 3500 THEN '3000-3500'
+                WHEN d.${selectedEquipment} BETWEEN 3500 AND 4000 THEN '3500-4000'
+                WHEN d.${selectedEquipment} BETWEEN 4000 AND 4500 THEN '4000-4500'
+                WHEN d.${selectedEquipment} BETWEEN 4500 AND 5000 THEN '4500-5000'
+                WHEN d.${selectedEquipment} BETWEEN 5000 AND 5500 THEN '5000-5500'
+                WHEN d.${selectedEquipment} BETWEEN 5500 AND 6000 THEN '5500-6000'
+                WHEN d.${selectedEquipment} BETWEEN 6000 AND 6500 THEN '6000-6500'
+                WHEN d.${selectedEquipment} BETWEEN 6500 AND 7000 THEN '6500-7000'
+                WHEN d.${selectedEquipment} BETWEEN 7000 AND 7500 THEN '7000-7500'
+                WHEN d.${selectedEquipment} BETWEEN 7500 AND 8000 THEN '7500-8000'
+                WHEN d.${selectedEquipment} BETWEEN 8000 AND 8500 THEN '8000-8500'
+                WHEN d.${selectedEquipment} BETWEEN 8500 AND 9000 THEN '8500-9000'
+                WHEN d.${selectedEquipment} BETWEEN 9000 AND 9500 THEN '9000-9500'
+                WHEN d.${selectedEquipment} BETWEEN 9500 AND 10000 THEN '9500-10000'
+                ELSE '10000m+'
+            END AS distance_category
+        FROM EUROPE_DISTANCE d
+        JOIN EUROPE_CITIES c ON d.INSEE_COM = c.INSEE_COM
+        ${whereClause}
+        GROUP BY distance_category
+        ORDER BY distance_category;
+    `;
+    const selectionData = db.exec(selectionQuery)[0].values.reduce((acc, row) => {
+        acc[row[1]] = (row[0] / totalPopulationSelection) * 100;
+        return acc;
+    }, {});
+
+    // 6. Montagem final para o gráfico
+    const bins = [];
+    for (let i = 0; i < 10000; i += 500) {
+        bins.push(`${i}-${i + 500}`);
+    }
+    const categories = bins.concat(["10000m+"]);
+
+    const customXTicks = {
+        "1500-2000": "1500-2000",
+        "3500-4000": "3500-4000",
+        "5500-6000": "5500-6000",
+        "7500-8000": "7500-8000",
+        "9500-10000": "9500-10000"
+    };
+
+    const EuropePercentages = categories.map(cat => (EuropeDataCache[selectedEquipment][cat] || 0));
+    const selectionPercentages = categories.map(cat => (selectionData[cat] || 0));
+
+    const traceEurope = {
+        x: categories.map(cat => customXTicks[cat] ?? cat),
+        y: EuropePercentages,
+        name: "Europe",
+        type: "bar",
+        marker: { color: "#252525" },
+        hovertemplate: "%{y:.1f}%"
+    };
+
+    const traceSelection = {
+        x: categories.map(cat => customXTicks[cat] ?? cat),
+        y: selectionPercentages,
+        name: "Selection",
+        type: "bar",
+        marker: { color: "#cccccc" },
+        hovertemplate: "%{y:.1f}%"
+    };
+
+    const layout = {
+        margin: { l: 40, r: 20, t: 20, b: 40 },
+        xaxis: { title: "Travel Distance (m)", tickvals: Object.values(customXTicks), ticktext: Object.values(customXTicks) },
+        yaxis: { title: "Share of population", dtick: 10 },
+        barmode: "group",
+        width: 600,
+        height: 400,
+        hovermode: "x unified",
+        showlegend: true,
+        legend: { x: 1, y: 1, xanchor: "right", yanchor: "top" }
+    };
+
+    Plotly.newPlot(containerId, [traceEurope, traceSelection], layout, { displayModeBar: false });
+
+    const endTime = performance.now();
+    console.log(`Figura 1 (${selectedEquipment}) levou ${(endTime - startTime).toFixed(2)} ms`);
+}
 
 
 function loadFigure2(db, country, department, region, libdens, selectedEquipment, containerId) {
@@ -619,17 +614,4 @@ function loadFigure2(db, country, department, region, libdens, selectedEquipment
 }
 
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
 
